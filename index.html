@@ -3,9 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Azalea walkthrough</title>
-<meta name="description" content="Walk through a furnished five-bedroom apartment in 3D: first person, third person or dollhouse view.">
-<meta property="og:title" content="Azalea walkthrough">
-<meta property="og:description" content="Walk through a furnished five-bedroom apartment in 3D.">
+<meta name="claude:search" content="Interactive 3D walkthrough of a furnished five-bedroom apartment, Azalea Type A3. Walk in first person or third person, or orbit a dollhouse view, sit on furniture, open doors, switch lights and remove objects. Similar to a house tour game or a virtual show unit.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -97,14 +95,14 @@ kbd{font:600 12px/1 "Instrument Sans",sans-serif;border:1px solid currentColor;b
 <section id="s-lights" class="p sheet" hidden><h2>Lights</h2><div class="seg" id="time"><button data-t="day">Day</button><button data-t="night">Night</button></div><div id="lamps"></div><button class="wide" id="alllamps">Turn all lights off</button></section>
 <section id="s-walls" class="p sheet" hidden><h2>Walls that block your view</h2><div class="seg" id="wmode"><button data-w="1">Grey mesh</button><button data-w="2">Fade</button><button data-w="0">Solid</button></div><p>This works in third person, for walls between the camera and the man.</p><button class="row" role="switch" id="ghost" aria-checked="false">Walk through walls<i></i></button></section>
 <section id="s-measure" class="p sheet" hidden><h2>Measure</h2><div id="mlist"></div><p id="mhint"></p><button class="wide" id="mclear">Clear all</button></section>
-<section id="s-items" class="p sheet" hidden><h2>Removed objects</h2><div id="gone"></div><button class="wide" id="undo">Undo last</button><button class="wide" id="restore">Restore all</button><p>Removing only changes this walkthrough. This browser remembers it.</p></section>
+<section id="s-items" class="p sheet" hidden><h2>Removed objects</h2><div id="gone"></div><button class="wide" id="undo">Undo last</button><button class="wide" id="restore">Restore all</button><p>Removing only changes this walkthrough, never your Blender file. This browser remembers it.</p></section>
 <section id="s-help" class="p sheet" hidden><h2>Controls</h2><div id="helpbody"></div></section>
 <div id="map" class="p" hidden><canvas width="416" height="318" aria-label="Mini-map. Select a place to go there."></canvas></div>
 <div id="act" class="p" hidden></div>
 <div id="stick" hidden><i></i></div>
 <div id="toast" class="p" style="opacity:0" role="status"></div>
 <button id="wake" class="p" hidden>Click here to walk</button>
-<div id="start"><div><h1>Walk through our Azalea home</h1><p>Type A3, fully furnished. Sit down, open doors, switch lights, and take furniture out to see the space.</p><button id="go" disabled>Loading 0%</button><div id="keys"></div></div></div>
+<div id="start"><div><h1>Walk through your Azalea home</h1><p>Type A3, fully furnished. Sit down, open doors, switch lights, and take furniture out to see the space.</p><button id="go" disabled>Loading 0%</button><div id="keys"></div></div></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
