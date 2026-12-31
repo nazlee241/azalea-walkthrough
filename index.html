@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Azalea walkthrough</title>
+<meta name="description" content="Walk through a furnished five-bedroom apartment in 3D: first person, third person or dollhouse view.">
+<meta property="og:title" content="Azalea walkthrough">
+<meta property="og:description" content="Walk through a furnished five-bedroom apartment in 3D.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--panel:#fbfaf7;--ink:#23201d;--soft:#6a625a;--line:#ddd6cc;--teal:#17646d;--tealsoft:#dcebec;--wood:#8a4f2c}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;color-scheme:light;background:#cdd5dc;color:var(--ink);font:500 15px/1.4 "Instrument Sans",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.p{position:fixed;background:var(--panel);border-radius:10px;box-shadow:0 2px 14px #2a201830}
+[hidden]{display:none!important}
+#where{left:16px;top:16px;padding:10px 14px;max-width:210px}
+#where b{display:block;font-weight:600;font-size:17px;line-height:1.2}
+#where span{color:var(--soft);font-size:13px}
+#views{top:16px;left:50%;transform:translateX(-50%);display:flex;padding:4px;gap:2px}
+#views button{padding:0 16px;border-radius:7px;white-space:nowrap}
+#views button[aria-pressed=true]{background:var(--teal);color:#fff}
+#tools{right:16px;top:16px;display:flex;flex-direction:column;padding:4px;gap:2px}
+#tools button{display:flex;align-items:center;gap:9px;padding:0 13px;border-radius:7px;font-size:14px}
+#tools button:hover{background:#f0ebe3}
+#tools button[aria-expanded=true]{background:var(--tealsoft)}
+#tools svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sheet{right:16px;top:216px;width:270px;padding:14px 16px;max-height:calc(100dvh - 240px);overflow:auto;touch-action:pan-y}
+.sheet h2{margin:0 0 8px;font-size:16px;font-weight:600}
+.sheet p{margin:8px 0 0;color:var(--soft);font-size:13px;font-weight:400}
+.row{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:0}
+.row i{width:38px;height:22px;border-radius:11px;background:#cbc3b8;position:relative;flex:none;transition:background .15s}
+.row i::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;left:2px;top:2px;transition:left .15s}
+.row[aria-checked=true] i{background:var(--teal)}.row[aria-checked=true] i::after{left:18px}
+.seg{display:flex;gap:4px;margin:4px 0 8px}.seg button{flex:1;border:1px solid var(--line);border-radius:7px;font-size:14px;padding:0 6px}
+.seg button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+.wide{width:100%;border:1px solid var(--line);border-radius:7px;margin-top:8px}
+.wide:disabled{opacity:.45;cursor:default}
+#act{left:50%;bottom:26px;transform:translateX(-50%);padding:6px;display:flex;align-items:center;gap:4px;max-width:calc(100vw - 24px)}
+#act b{padding:0 10px 0 12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#act button{padding:0 14px;border-radius:7px;background:var(--teal);color:#fff;white-space:nowrap}
+#act button.s{background:#efe9e0;color:var(--ink)}
+kbd{font:600 12px/1 "Instrument Sans",sans-serif;border:1px solid currentColor;border-radius:4px;padding:2px 5px;margin-right:7px;opacity:.8}
+#map{left:16px;bottom:16px;padding:8px;line-height:0}
+#map canvas{width:208px;height:159px;cursor:pointer;border-radius:4px}
+#dot{position:fixed;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #0007;pointer-events:none}
+#dot.on{width:14px;height:14px;margin:-7px;background:#17646d}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#labels button{position:absolute;left:0;top:0;pointer-events:auto;background:var(--panel);border-radius:7px;padding:0 10px;min-height:32px;font-size:13px;box-shadow:0 1px 6px #2a201840;white-space:nowrap}
+#labels button:hover{background:var(--teal);color:#fff}
+#stick{position:fixed;left:26px;bottom:26px;width:124px;height:124px;border-radius:50%;background:#fbfaf755;border:2px solid #fbfaf7bb;touch-action:none}
+#stick i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:var(--panel);box-shadow:0 2px 8px #0004}
+#toast{left:50%;bottom:96px;transform:translateX(-50%);padding:9px 14px;font-size:14px;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#wake{left:50%;top:50%;transform:translate(-50%,-50%);padding:0 20px;background:var(--teal);color:#fff;font-weight:600}
+#start{position:fixed;inset:0;display:grid;place-items:end start;padding:clamp(16px,5vw,64px);background:linear-gradient(#0000 25%,#1d1712aa)}
+#start>div{background:var(--panel);border-radius:14px;padding:26px 28px;width:min(440px,100%)}
+#start h1{font-size:clamp(30px,5vw,40px);line-height:1.05;margin:0 0 8px;font-weight:600;letter-spacing:-.015em}
+#start p{margin:0 0 16px;font-weight:400;color:#4a433c}
+#go{background:var(--teal);color:#fff;border-radius:9px;padding:0 22px;font-size:16px;font-weight:600;min-height:50px;width:100%}
+#go:disabled{background:#8d9ea0}
+#keys{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:16px 0 0;font-size:14px;font-weight:400;color:#4a433c}
+#keys b{font-weight:600;color:var(--ink)}
+@media(max-width:900px){#where{top:76px}#tools span{display:none}#tools button{padding:0 12px}.sheet{top:auto;bottom:16px;right:12px;max-height:52dvh}}
+@media(max-width:640px){#views{top:12px;left:12px;transform:none}#views button{padding:0 11px;font-size:14px}#tools{top:12px;right:12px}#where{top:72px;left:12px;padding:7px 11px;max-width:150px}#where b{font-size:15px}
+.touch #act{bottom:166px}.touch #toast{bottom:226px}#start{padding:12px}#start>div{padding:20px}}
+.touch #map{left:auto;right:16px;bottom:16px;padding:5px}.touch #map canvas{width:128px;height:98px}
+.touch .sheet{z-index:3}
+@media(max-height:520px){#map canvas{width:128px;height:98px}#start>div{padding:14px 18px}#keys{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","postprocessing":"https://cdn.jsdelivr.net/npm/postprocessing@6.39.6/build/index.js","n8ao":"https://cdn.jsdelivr.net/npm/n8ao@2.1.2/dist/N8AO.js"}}</script>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="3D view of the apartment"></canvas>
+<div id="labels" hidden></div>
+<div id="dot" hidden></div>
+<div id="where" class="p" hidden><b id="room">Foyer</b><span>Azalea Type A3</span></div>
+<div id="views" class="p" role="group" aria-label="View" hidden>
+<button data-v="first" aria-pressed="true">First person</button><button data-v="third" aria-pressed="false">Third person</button><button data-v="doll" aria-pressed="false">Dollhouse</button></div>
+<div id="tools" class="p" hidden>
+<button data-s="lights" aria-expanded="false" aria-label="Lights"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.3 1 2.1h5c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>Lights</span></button>
+<button data-s="walls" aria-expanded="false" aria-label="Walls"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/></svg><span>Walls</span></button>
+<button data-s="items" aria-expanded="false" aria-label="Removed items"><svg viewBox="0 0 24 24"><path d="M4 9h11a5 5 0 0 1 0 10H9M4 9l4-4M4 9l4 4"/></svg><span>Removed</span></button>
+<button data-s="help" aria-expanded="false" aria-label="Controls"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8M12 16.8v.1"/></svg><span>Controls</span></button></div>
+<section id="s-lights" class="p sheet" hidden><h2>Lights</h2><div class="seg" id="time"><button data-t="day">Day</button><button data-t="night">Night</button></div><div id="lamps"></div><button class="wide" id="alllamps">Turn all lights off</button></section>
+<section id="s-walls" class="p sheet" hidden><h2>Walls that block your view</h2><div class="seg" id="wmode"><button data-w="1">Grey mesh</button><button data-w="2">Fade</button><button data-w="0">Solid</button></div><p>This works in third person, for walls between the camera and the man.</p><button class="row" role="switch" id="ghost" aria-checked="false">Walk through walls<i></i></button></section>
+<section id="s-items" class="p sheet" hidden><h2>Removed objects</h2><div id="gone"></div><button class="wide" id="undo">Undo last</button><button class="wide" id="restore">Restore all</button><p>Removing only changes this walkthrough. This browser remembers it.</p></section>
+<section id="s-help" class="p sheet" hidden><h2>Controls</h2><div id="helpbody"></div></section>
+<div id="map" class="p" hidden><canvas width="416" height="318" aria-label="Mini-map. Select a place to go there."></canvas></div>
+<div id="act" class="p" hidden></div>
+<div id="stick" hidden><i></i></div>
+<div id="toast" class="p" style="opacity:0" role="status"></div>
+<button id="wake" class="p" hidden>Click here to walk</button>
+<div id="start"><div><h1>Walk through our Azalea home</h1><p>Type A3, fully furnished. Sit down, open doors, switch lights, and take furniture out to see the space.</p><button id="go" disabled>Loading 0%</button><div id="keys"></div></div></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
