@@ -9,8 +9,8 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const V3=THREE.Vector3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), PI=Math.PI, D2R=PI/180;
 const TOUCH=matchMedia('(pointer:coarse)').matches, LITE=TOUCH||new URLSearchParams(location.search).has('lite');
 if(TOUCH) document.body.classList.add('touch');
-const KEYS=TOUCH?[['Left stick','walk'],['Drag','look around'],['Pinch','camera distance'],['Tap an object','sit, open or remove']]
- :[['W A S D','walk (hold Shift to run)'],['Mouse','look around'],['← →','turn without the mouse'],['E or click','sit, open, switch'],['X','remove what you point at'],['V','change view'],['Scroll','zoom'],['Esc','free the mouse']];
+const KEYS=TOUCH?[['Left stick','walk'],['Drag','look around'],['Pinch','camera distance'],['Tap an object','sit, open or remove'],['Measure','tap one end, then the other']]
+ :[['W A S D','walk (hold Shift to run)'],['Mouse','look around'],['← →','turn without the mouse'],['E or click','sit, open, switch'],['X','remove what you point at'],['V','change view'],['M','measure between two clicks'],['Backspace','cancel a half-done measurement'],['Scroll','zoom'],['Esc','free the mouse']];
 const keyHTML=KEYS.map(([a,b])=>`<b>${a}</b><span>${b}</span>`).join('');
 $('#keys').innerHTML=keyHTML; $('#helpbody').innerHTML=`<div id="keys" style="margin:0">${keyHTML}</div>`;
 
@@ -146,7 +146,7 @@ function material(name,cls){
   const shell=cls==='shell', ceil=name==='Ceiling_White'&&shell, floor=shell&&/^(Floor|Tile_Floor)/.test(name), wall=shell&&!ceil&&!floor;
   if(wall) m.side=THREE.DoubleSide; if(/Sheer|Curtain|Glass|Blind/.test(name)) m.side=THREE.DoubleSide;
   if(name==='Wall_Cut') m.color.setRGB(.05,.05,.055);
-  m.userData={ceil};
+  m.userData={ceil,doll:wall||cls==='arch'};
   return mats[k]=patch(m,{shell,cut:!floor&&cls!=='low',doll:wall||cls==='arch',cap:wall,glow});
 }
 
@@ -345,12 +345,40 @@ const act=k=>{const a=target&&actions(target).find(x=>x.k===k); if(a){a.f(); ref
 const ray=new THREE.Raycaster; ray.layers.enableAll();
 function cast(nx,ny,reach){ ray.setFromCamera({x:nx,y:ny},camera); ray.near=0; ray.far=P.view==='doll'?70:reach?reach+1+(P.view==='third'?P.dist:0):25;
   if(P.view==='third'&&state.wall) ray.near=Math.max(0,camera.position.distanceTo(headPos())-.55);
-  let r=ray.intersectObjects(pick,false).filter(h=>{const m=h.object.material[h.face.materialIndex]; if(m?.userData.ceil&&P.view==='doll') return false; if(P.view==='doll'&&(h.object.name==='SHELL'&&h.point.y>.05&&h.face.normal.y<.5||/^0[456]/.test(h.object.userData.e.col)&&!h.object.userData.e.goal===undefined)) return false; return !(m?.transparent&&m.opacity<.2)});
+  let r=ray.intersectObjects(pick,false).filter(h=>{const m=h.object.material[h.face.materialIndex]; if(m?.userData.ceil&&P.view==='doll') return false; if(meas.on&&P.view==='doll') return !dollCut(m,h.point)&&!(m?.transparent&&m.opacity<.2); if(P.view==='doll'&&(h.object.name==='SHELL'&&h.point.y>.05&&h.face.normal.y<.5||/^0[456]/.test(h.object.userData.e.col)&&!h.object.userData.e.goal===undefined)) return false; return !(m?.transparent&&m.opacity<.2)});
   const h=r[0]; if(!h) return null; hitPoint.copy(h.point); if(reach&&Math.hypot(h.point.x-P.x,h.point.z-P.z)>reach) return null; return h }
 const headPos=()=>new V3(P.x,1.3,P.z);
 function nearest(){ // something useful just in front of the player
   let b=null,bd=1.05; const f=fwd(P.view==='third'?man.yaw:P.yaw); const test=(e,x,z)=>{const dx=x-P.x,dz=z-P.z,d=Math.hypot(dx,dz); if(d<bd&&(dx*f.x+dz*f.z)/(d+1e-4)>.35&&!e.gone){b=e;bd=d;hitPoint.set(x,.5,z)}};
   for(const s of SEATS) test(s.e,s.x,s.z); for(const d of doors) if(d.room){const c=new THREE.Vector3; new THREE.Box3().setFromObject(d.mesh).getCenter(c); test(d,c.x,c.z)} return b }
+
+// ---------------------------------------------------------------- measure: click two ends, read metres
+const meas={on:false,a:null,live:null,list:[],t:0}; const SNAP=TOUCH?22:14, metres=d=>d.toFixed(2)+' m';
+const toPx=v=>{const p=v.clone().project(camera); return[(p.x*.5+.5)*innerWidth,(-p.y*.5+.5)*innerHeight]};
+const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+function dollCut(m,p){ if(!m?.userData.doll) return false; // cut away in the dollhouse: same rule as the DOLL part of the shader
+  const c=camera.position,vx=c.x-6,vz=c.z-4.5,l=Math.hypot(vx,vz)||1,s=((p.x-6)*vx+(p.z-4.5)*vz)/l/5,el=sstep(.72,.95,c.y/Math.hypot(vx,c.y,vz)),k=sstep(-.15,.75,s)*(1-el)*U.uDoll.value; return p.y>3+(.32-3)*k }
+const inFront=v=>-v.clone().applyMatrix4(camera.matrixWorldInverse).z>.06;
+function measPick(nx,ny){ const h=cast(nx,ny); if(!h) return null; // surface under the pointer, or a corner of it close by
+  const p=h.point.clone(),sx=(nx*.5+.5)*innerWidth,sy=(-ny*.5+.5)*innerHeight,g=h.object.geometry.attributes.position; let bd=SNAP; p.snap=false;
+  for(const i of[h.face.a,h.face.b,h.face.c]){ const v=new V3().fromBufferAttribute(g,i).applyMatrix4(h.object.matrixWorld); if(!inFront(v)||P.view==='doll'&&dollCut(h.object.material[h.face.materialIndex],v)) continue; const q=toPx(v),d=Math.hypot(q[0]-sx,q[1]-sy); if(d<bd){bd=d; p.copy(v); p.snap=true} } return p }
+function measTap(nx,ny){ const p=measPick(nx,ny); if(!p){toast('Nothing to measure there');return} if(!meas.a) meas.a=p; else { if(meas.a.distanceTo(p)<.005) return; meas.list.push(measNew(meas.a,p)); meas.a=null } meas.live=null; measList() }
+function measNew(a,b,live){ const N='http://www.w3.org/2000/svg',g=document.createElementNS(N,'g'),mk=(t,c)=>{const e=document.createElementNS(N,t); if(c) e.setAttribute('class',c); g.append(e); return e}; if(live) g.setAttribute('class','live');
+  const m={a,b,g,lines:[mk('line','halo'),mk('line')],dots:[mk('circle'),mk('circle')],tag:document.createElement('b')}; m.dots.forEach(d=>d.setAttribute('r',5)); $('#meas svg').append(g); $('#meas').append(m.tag); return m }
+function measDrop(m){ m.g.remove(); m.tag.remove() }
+function measCancel(){ meas.a=null; measList() }
+function measSet(on){ if(meas.on===on) return; meas.on=on; meas.a=meas.live=null; setTarget(null); measList(); ui() }
+function measList(){ $('#mhint').textContent=meas.a?(TOUCH?'Now tap the other end.':'Now click the other end. Backspace cancels.'):TOUCH?'Tap one end, then the other.':'Click one end, then the other. Points snap to nearby corners.'; $('#mclear').hidden=!meas.list.length;
+  $('#mlist').replaceChildren(...meas.list.map((m,i)=>{ const r=document.createElement('div'),s=document.createElement('span'),x=document.createElement('button'),h=Math.hypot(m.a.x-m.b.x,m.a.z-m.b.z),v=Math.abs(m.a.y-m.b.y); r.className='row'; s.textContent=`${i+1}.  ${metres(m.a.distanceTo(m.b))}`;
+    if(h>.01&&v>.01){const k=document.createElement('small'); k.textContent=`${metres(h)} across, ${metres(v)} in height`; s.append(k)} x.textContent='Delete'; x.setAttribute('aria-label',`Delete measurement ${i+1}`); x.onclick=()=>{measDrop(m); meas.list.splice(meas.list.indexOf(m),1); measList()}; r.append(s,x); return r })) }
+function onScreen([x0,y0],[x1,y1]){ let a=0,b=1; const dx=x1-x0,dy=y1-y0; for(const[p,q]of[[-dx,x0],[dx,innerWidth-x0],[-dy,y0],[dy,innerHeight-y0]]){ if(!p){if(q<0)return null;continue} const r=q/p; if(p<0) a=Math.max(a,r); else b=Math.min(b,r) } return a>b?null:[x0+dx*(a+b)/2,y0+dy*(a+b)/2] }
+function measPut(m){ const E=[m.a,m.b].map(v=>v.clone().applyMatrix4(camera.matrixWorldInverse)),near=-.06,vis=E.map(v=>v.z<near); m.g.style.display=vis[0]||vis[1]?'':'none'; m.tag.hidden=true; if(!vis[0]&&!vis[1]) return;
+  if(vis[0]!==vis[1]){const k=(near-E[0].z)/(E[1].z-E[0].z); E[vis[0]?1:0]=E[0].clone().lerp(E[1],k)} // one end is behind the camera
+  const q=E.map(v=>{v.applyMatrix4(camera.projectionMatrix); return[(v.x*.5+.5)*innerWidth,(-v.y*.5+.5)*innerHeight]}); for(const l of m.lines){l.setAttribute('x1',q[0][0]);l.setAttribute('y1',q[0][1]);l.setAttribute('x2',q[1][0]);l.setAttribute('y2',q[1][1])}
+  m.dots.forEach((d,i)=>{d.style.display=vis[i]?'':'none'; d.setAttribute('cx',q[i][0]); d.setAttribute('cy',q[i][1])}); const d=m.a.distanceTo(m.b),c=d>.001&&onScreen(...q); if(!c) return; m.tag.hidden=false; m.tag.textContent=metres(d); m.tag.style.transform=`translate(${c[0]}px,${c[1]}px) translate(-50%,-150%)` }
+function measFrame(dt){ if(meas.on&&!TOUCH&&cam.blend===1&&(meas.t-=dt)<0){ meas.t=.05; meas.live=locked()?measPick(0,0):mouse.in?measPick(mouse.x,mouse.y):null }
+  const a=meas.a||meas.live,b=meas.live||meas.a; if(meas.on&&a){ const m=meas.draft||(meas.draft=measNew(a,b,true)); m.a=a; m.b=b; m.dots[1].setAttribute('class',b.snap?'snap':''); measPut(m) } else if(meas.draft){measDrop(meas.draft); meas.draft=null}
+  for(const m of meas.list) measPut(m) }
 
 // ---------------------------------------------------------------- views
 const orbit=new OrbitControls(camera,canvas); orbit.enabled=false; orbit.enableDamping=true; orbit.minDistance=3; orbit.maxDistance=46; orbit.maxPolarAngle=1.42; orbit.target.set(6,.4,4.5); orbit.zoomToCursor=false; orbit.screenSpacePanning=false;
@@ -359,13 +387,13 @@ function setView(v){ if(P.view===v&&setView.done) return; const old=P.view; setV
   if(v==='third'&&old==='first') P.pitch=Math.min(P.pitch,-.22); if(v==='first'){P.pitch=clamp(P.pitch+(old==='third'?.2:0),-1.3,1.3)}
   orbit.enabled=false; setTarget(null); ui() }
 const dollCam=new V3; let started=false;
-function ui(){ const d=P.view==='doll'; $('#labels').hidden=!d||!started; $('#dot').hidden=d||!started||P.view==='third'&&!locked()||TOUCH; $('#stick').hidden=!TOUCH||d||!started; $('#map').hidden=d&&TOUCH||!started; for(const s of['#where','#views','#tools']) $(s).hidden=!started; if(d) $('#where').hidden=true }
+function ui(){ const d=P.view==='doll'; $('#labels').hidden=!d||!started||meas.on; $('#dot').hidden=d||!started||(P.view==='third'||meas.on)&&!locked()||TOUCH; $('#stick').hidden=!TOUCH||d||!started; $('#map').hidden=d&&TOUCH||!started; for(const s of['#where','#views','#tools']) $(s).hidden=!started; if(d) $('#where').hidden=true }
 const locked=()=>document.pointerLockElement===canvas;
 function lock(){ if(TOUCH) return; try{const p=canvas.requestPointerLock(); p?.catch?.(()=>{})}catch{} }
 
 // ---------------------------------------------------------------- input
 addEventListener('keydown',e=>{ if(!started||e.ctrlKey||e.metaKey||e.target.closest?.('.sheet')&&e.code==='Space') return; const k=e.code; keys.add(k); if(/^Arrow/.test(k)||k==='Space'&&e.target===canvas) e.preventDefault(); if(e.repeat) return;
-  if(k==='KeyE'){ if(P.sitting) stand(); else act('E')} else if(k==='KeyX') act('X'); else if(k==='KeyV') setView({first:'third',third:'doll',doll:'first'}[P.view]); else if(k==='KeyZ') undo() });
+  if(k==='KeyE'){ if(P.sitting) stand(); else act('E')} else if(k==='KeyX') act('X'); else if(k==='KeyV') setView({first:'third',third:'doll',doll:'first'}[P.view]); else if(k==='KeyZ') undo(); else if(k==='KeyM') $('#tools [data-s=measure]').click(); else if(k==='Backspace'&&meas.a){e.preventDefault(); measCancel()} });
 addEventListener('keyup',e=>keys.delete(e.code)); addEventListener('blur',()=>keys.clear()); document.addEventListener('pointerlockchange',ui);
 const wake=()=>{$('#wake').hidden=!started||TOUCH||document.hasFocus()}; addEventListener('blur',()=>setTimeout(wake,150)); addEventListener('focus',wake); $('#wake').onclick=()=>{window.focus(); canvas.focus({preventScroll:true}); wake(); if(P.view!=='doll') lock()};
 const ptr=new Map; let pinch=0,moved=0,downAt=0; const mouse={x:0,y:0,in:false};
@@ -376,7 +404,8 @@ canvas.addEventListener('pointermove',e=>{ mouse.x=e.clientX/innerWidth*2-1; mou
   if(P.view!=='doll'){ if(ptr.size===2){const o=[...ptr.entries()].find(([i])=>i!==e.pointerId)[1],n=Math.hypot(e.clientX-o[0],e.clientY-o[1]); if(pinch) zoom(-(n-pinch)*.012); pinch=n} else look(dx,dy,TOUCH?.0052:.0042)} ptr.set(e.pointerId,[e.clientX,e.clientY]) });
 const up=e=>{ const had=ptr.delete(e.pointerId); if(ptr.size<2) pinch=0; if(!had||e.type==='pointercancel'||!started) return; if(moved<7&&performance.now()-downAt<450) tap(e) };
 canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',up);
-function tap(e){ if(locked()){ const a=target&&actions(target)[0]; if(a&&a.k==='E'){a.f(); refresh()} return }
+function tap(e){ if(meas.on){ if(locked()) measTap(0,0); else measTap(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2); return }
+  if(locked()){ const a=target&&actions(target)[0]; if(a&&a.k==='E'){a.f(); refresh()} return }
   const h=cast(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2); if(!h){setTarget(null);return} const o=h.object.userData.e;
   if(actions(o).length) setTarget(o,true); else { setTarget(null); if(!TOUCH&&P.view!=='doll') lock() } }
 const zoom=d=>{ if(P.view==='third') P.dist=clamp(P.dist+d,1.3,7); else if(P.view==='first'&&d>0.05&&(zoom.a=(zoom.a||0)+d)>.7){zoom.a=0;P.dist=1.6;setView('third')} };
@@ -384,7 +413,8 @@ canvas.addEventListener('wheel',e=>{ if(P.view==='doll') return; e.preventDefaul
 { const el=$('#stick'),kn=el.firstElementChild; let id=null; const mv=e=>{const r=el.getBoundingClientRect(); let x=(e.clientX-r.left-62)/46,y=(e.clientY-r.top-62)/46; const l=Math.hypot(x,y); if(l>1){x/=l;y/=l} stick.x=x;stick.y=y;kn.style.transform=`translate(${x*37}px,${y*37}px)`};
   el.addEventListener('pointerdown',e=>{id=e.pointerId;el.setPointerCapture(id);mv(e)}); el.addEventListener('pointermove',e=>{if(e.pointerId===id)mv(e)}); const end=()=>{id=null;stick.x=stick.y=0;kn.style.transform=''}; el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end) }
 $$('#views button').forEach(b=>b.onclick=()=>{setView(b.dataset.v); canvas.focus({preventScroll:true})});
-$$('#tools button').forEach(b=>b.onclick=()=>{const id='s-'+b.dataset.s,o=$('#'+id).hidden; $$('.sheet').forEach(s=>s.hidden=true); $$('#tools button').forEach(x=>x.setAttribute('aria-expanded',false)); $('#'+id).hidden=!o; b.setAttribute('aria-expanded',o); lists()});
+$$('#tools button').forEach(b=>b.onclick=()=>{const id='s-'+b.dataset.s,o=$('#'+id).hidden; $$('.sheet').forEach(s=>s.hidden=true); $$('#tools button').forEach(x=>x.setAttribute('aria-expanded',false)); $('#'+id).hidden=!o; b.setAttribute('aria-expanded',o); measSet(o&&b.dataset.s==='measure'); if(b.dataset.s==='measure') canvas.focus({preventScroll:true}); lists()});
+$('#mclear').onclick=()=>{meas.list.forEach(measDrop); meas.list=[]; measList()};
 $$('#time button').forEach(b=>b.onclick=()=>setNight(b.dataset.t==='night')); $$('#wmode button').forEach(b=>b.onclick=()=>{state.wall=+b.dataset.w; save(); lists()});
 $('#ghost').onclick=()=>{ghost=!ghost; if(!ghost) unstick(); lists()}; $('#undo').onclick=()=>undo(); $('#restore').onclick=()=>{while(hist.length) undo(); toast('Everything is back')};
 $('#alllamps').onclick=()=>{const on=GROUPS.some(([k])=>lamp[k]); GROUPS.forEach(([k])=>lamp[k]=on?0:1); setLamp('main',lamp.main)};
@@ -451,10 +481,11 @@ function step(dt){
   U.uPR.value=NAV.rooms.findIndex(q=>q.g===rm.g); U.uCW.value.copy(camera.position); U.uP.value.set(P.x,P.y+1.0-sitF*.3,P.z); const e=cam.blend; U.uCut.value=P.view==='third'&&e>.4?state.wall:0; U.uDoll.value=P.view==='doll'?e:cam.blend<1&&camera.position.y>3?1-e:0;
   man.root.visible=!(P.view==='first'&&cam.blend>.75); const roofOff=camera.position.y>2.45; ceilings(!roofOff); sky.visible=P.view!=='doll'||cam.blend<.5; man.lobby.visible=P.view!=='doll'&&camera.position.z<6.95&&camera.position.y<2.45; sky.position.set(camera.position.x,0,camera.position.z);
   // what am I pointing at
-  if(started&&!setTarget.pin&&(hoverT-=dt)<0&&cam.blend===1){ hoverT=.12; let h=null; if(P.sitting) setTarget(null); else if(P.view==='doll'){ if(!TOUCH&&mouse.in&&!ptr.size){h=cast(mouse.x,mouse.y); setTarget(h?h.object.userData.e:null)} } else { h=TOUCH?cast(0,0,2.1):locked()||P.view==='first'?cast(0,0,2.4):mouse.in?cast(mouse.x,mouse.y,2.6):null; let t=h&&h.object.userData.e; if(!t||!actions(t).length) t=nearest(); setTarget(t) } }
+  if(started&&!meas.on&&!setTarget.pin&&(hoverT-=dt)<0&&cam.blend===1){ hoverT=.12; let h=null; if(P.sitting) setTarget(null); else if(P.view==='doll'){ if(!TOUCH&&mouse.in&&!ptr.size){h=cast(mouse.x,mouse.y); setTarget(h?h.object.userData.e:null)} } else { h=TOUCH?cast(0,0,2.1):locked()||P.view==='first'?cast(0,0,2.4):mouse.in?cast(mouse.x,mouse.y,2.6):null; let t=h&&h.object.userData.e; if(!t||!actions(t).length) t=nearest(); setTarget(t) } }
   // one live mirror, the closest in front of the camera
   let best=null,bd=level>2?0:LITE?2.2:3.6; if(P.view!=='doll') for(const m of mirrors){ if(m.e.gone) continue; const d=camera.position.clone().sub(m.c),L=d.length(); if(d.dot(m.n)>.05&&L<bd&&roomOf(camera.position.x,camera.position.z).g===roomOf(m.c.x+m.n.x*.3,m.c.z+m.n.z*.3).g){best=m;bd=L} } for(const m of mirrors) if(m!==best&&m.r) m.r.visible=false; if(best) mirrorFor(best).visible=true;
   if(P.view==='doll'){ const put=[]; for(const l of labels){ const[b,p]=l,v=p.clone().project(camera),x=(v.x*.5+.5)*innerWidth,y=(-v.y*.5+.5)*innerHeight,w=(l.w||(l.w=b.offsetWidth))/2+2; const clash=put.some(q=>Math.abs(q[0]-x)<q[2]+w&&Math.abs(q[1]-y)<33); b.style.visibility=clash?'hidden':''; if(!clash) put.push([x,y,w]); b.style.transform=`translate(-50%,-50%) translate(${x}px,${y}px)` } }
+  measFrame(dt);
   if((mapT-=dt)<0&&!$('#map').hidden){mapT=.06;drawMap()}
 }
 let level=0,sumT=0,nT=0; // drops picture quality within a second or two when frames are slow, so walking stays smooth
@@ -475,4 +506,4 @@ async function main(){
   const b=$('#go'); b.disabled=false; b.textContent='Start walking'; b.onclick=()=>{ started=true; $('#start').hidden=true; setView.done=false; setView('first'); canvas.focus({preventScroll:true}); lock(); lists(); wake() };
 }
 main().catch(e=>{console.error(e); $('#go').textContent='Could not load. Reload the page to try again.'});
-window.__app={P,man,objs,hits,sit,SEATS,setView,actions,remove,undo,toggleDoor,setNight,setLamp,go,state,camera,setTarget,doors,mirrors,renderer,cam,orbit,get post(){return post},get level(){return level},keys,step,frame,U,stand};
+window.__app={meas,measPick,toPx,cast,P,man,objs,hits,sit,SEATS,setView,actions,remove,undo,toggleDoor,setNight,setLamp,go,state,camera,setTarget,doors,mirrors,renderer,cam,orbit,get post(){return post},get level(){return level},keys,step,frame,U,stand};
